@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HR Prospection — LinkedIn → Gmail</title>
+<style>
+  :root {
+    --bg:      #0f1117;
+    --card:    #1a1d2e;
+    --border:  #2a2d3e;
+    --accent:  #6c63ff;
+    --green:   #00d26a;
+    --red:     #ff4757;
+    --yellow:  #ffa502;
+    --text:    #e0e0e0;
+    --muted:   #7a7f9a;
+    --radius:  10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 32px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 { font-size: 1.2rem; font-weight: 700; }
+  header span { color: var(--muted); font-size: .85rem; }
+  .badge {
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: .75rem;
+    font-weight: 600;
+  }
+  .badge-idle    { background: #2a2d3e; color: var(--muted); }
+  .badge-running { background: #2a1a5e; color: var(--accent); }
+  .badge-done    { background: #0a2e1a; color: var(--green); }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 400px 1fr;
+    gap: 20px;
+    padding: 24px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+  .panel h2 {
+    font-size: .9rem;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  label {
+    display: block;
+    font-size: .8rem;
+    color: var(--muted);
+    margin-bottom: 4px;
+    margin-top: 12px;
+  }
+  input, textarea, select {
+    width: 100%;
+    background: #12141f;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    padding: 8px 10px;
+    font-size: .85rem;
+    font-family: inherit;
+    transition: border .2s;
+  }
+  input:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  textarea { resize: vertical; min-height: 100px; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    border-radius: 7px;
+    border: none;
+    cursor: pointer;
+    font-size: .85rem;
+    font-weight: 600;
+    transition: opacity .2s, transform .1s;
+    width: 100%;
+    justify-content: center;
+    margin-top: 14px;
+  }
+  .btn:hover  { opacity: .88; }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-green   { background: var(--green);  color: #000; }
+  .btn-red     { background: var(--red);    color: #fff; }
+  .btn-outline {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 16px 0;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 12px;
+  }
+  .toggle-row label { margin: 0; }
+  .toggle {
+    position: relative;
+    width: 40px;
+    height: 22px;
+  }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute;
+    inset: 0;
+    background: #2a2d3e;
+    border-radius: 22px;
+    cursor: pointer;
+    transition: .3s;
+  }
+  .slider:before {
+    content: '';
+    position: absolute;
+    width: 16px; height: 16px;
+    left: 3px; top: 3px;
+    background: white;
+    border-radius: 50%;
+    transition: .3s;
+  }
+  .toggle input:checked + .slider { background: var(--accent); }
+  .toggle input:checked + .slider:before { transform: translateX(18px); }
+
+  /* RIGHT COLUMN */
+  .right { display: flex; flex-direction: column; gap: 16px; }
+
+  /* LOGS */
+  #log-box {
+    background: #0a0c14;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    height: 300px;
+    overflow-y: auto;
+    font-family: 'Consolas', monospace;
+    font-size: .78rem;
+    line-height: 1.6;
+  }
+  .log-line { color: #aaa; }
+  .log-line.ok   { color: var(--green); }
+  .log-line.err  { color: var(--red); }
+  .log-line.warn { color: var(--yellow); }
+  .log-line.info { color: var(--accent); }
+
+  /* PROFILES TABLE */
+  #profiles-panel { display: none; }
+  table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  th {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-weight: 600;
+    font-size: .75rem;
+    text-transform: uppercase;
+  }
+  td { padding: 8px 10px; border-bottom: 1px solid #1e2130; vertical-align: top; }
+  tr:hover td { background: #1e2130; }
+  .profile-name { font-weight: 600; }
+  .profile-role { color: var(--muted); font-size: .78rem; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* STAT CARDS */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    text-align: center;
+  }
+  .stat-card .num {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .stat-card .lbl { font-size: .75rem; color: var(--muted); margin-top: 4px; }
+
+  /* DOWNLOAD BUTTONS */
+  .dl-row { display: flex; gap: 10px; }
+  .dl-row .btn { margin-top: 0; }
+
+  /* SPINNER */
+  .spin {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid rgba(255,255,255,.3);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .hint { font-size: .75rem; color: var(--muted); margin-top: 4px; }
+  .section-title {
+    font-size: .82rem;
+    font-weight: 700;
+    color: var(--text);
+    margin-top: 16px;
+    margin-bottom: 4px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+    <circle cx="9" cy="7" r="4"/>
+    <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+  </svg>
+  <h1>HR Prospection</h1>
+  <span>LinkedIn → Gmail Bot</span>
+  <span id="global-badge" class="badge badge-idle" style="margin-left:auto">Inactif</span>
+</header>
+
+<div class="layout">
+
+  <!-- ═══ PANNEAU GAUCHE ═══ -->
+  <div style="display:flex;flex-direction:column;gap:16px;">
+
+    <!-- SCRAPING -->
+    <div class="panel">
+      <h2>🔍 Scraping LinkedIn</h2>
+
+      <label>Entreprise *</label>
+      <input id="company" type="text" placeholder="Assystem" value="Assystem">
+
+      <label>Ville (optionnel)</label>
+      <input id="city" type="text" placeholder="Paris">
+
+      <label>Pays</label>
+      <input id="country" type="text" value="France">
+
+      <p class="hint" style="margin-top:10px">
+        Pages Google : <strong>toutes</strong> (s'arrête à la dernière page automatiquement)
+      </p>
+
+      <button class="btn btn-primary" id="btn-scrape" onclick="startScrape()">
+        🔍 Lancer le scraping
+      </button>
+    </div>
+
+    <!-- EMAIL -->
+    <div class="panel">
+      <h2>📧 Envoi Gmail</h2>
+
+      <label>Chemin du CV (PDF)</label>
+      <input id="cv-path" type="text"
+             placeholder="C:\Users\mouedrhiri\Documents\CV.pdf">
+
+      <label>Profil Chrome</label>
+      <input id="chrome-profile" type="text"
+             value="C:\Users\mouedrhiri\AppData\Local\Google\Chrome\User Data">
+
+      <label>Dossier profil</label>
+      <input id="profile-dir" type="text" value="Profile 2">
+
+      <hr class="divider">
+
+      <p class="section-title">Template email</p>
+      <p class="hint">Variables : {prenom} {nom} {nom_complet} {poste} {entreprise}</p>
+
+      <label>Objet</label>
+      <input id="subject-tpl" type="text"
+             value="Candidature spontanée – {poste}">
+
+      <label>Corps du message</label>
+      <textarea id="body-tpl" rows="7">Bonjour {prenom},
+
+Je me permets de vous contacter suite à mes recherches sur les opportunités chez {entreprise}.
+
+Passionné(e) par le secteur, je serais ravi(e) d'échanger avec vous sur les possibilités de collaboration.
+
+Je reste disponible pour tout entretien à votre convenance.
+
+Cordialement,
+[Votre nom]</textarea>
+
+      <hr class="divider">
+
+      <div class="toggle-row">
+        <label>🧪 Mode test</label>
+        <label class="toggle">
+          <input type="checkbox" id="test-mode" checked onchange="toggleTestMode()">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div id="test-email-row" style="margin-top:10px">
+        <label>Email de test</label>
+        <input id="test-email" type="text" value="mouedrhiri492@gmail.com">
+      </div>
+
+      <button class="btn btn-green" id="btn-send" onclick="startSend()" disabled>
+        📤 Envoyer les emails
+      </button>
+    </div>
+
+  </div>
+
+  <!-- ═══ PANNEAU DROIT ═══ -->
+  <div class="right">
+
+    <!-- STATS -->
+    <div class="stats">
+      <div class="stat-card">
+        <div class="num" id="stat-profiles">0</div>
+        <div class="lbl">Profils trouvés</div>
+      </div>
+      <div class="stat-card">
+        <div class="num" id="stat-emails">0</div>
+        <div class="lbl">Emails générés</div>
+      </div>
+      <div class="stat-card">
+        <div class="num" id="stat-sent">0</div>
+        <div class="lbl">Envoyés</div>
+      </div>
+    </div>
+
+    <!-- TÉLÉCHARGEMENTS -->
+    <div class="dl-row" id="dl-row" style="display:none">
+      <button class="btn btn-outline" onclick="download('emails')">
+        ⬇️ emails_*.txt
+      </button>
+      <button class="btn btn-outline" onclick="download('report')">
+        ⬇️ rapport_*.txt
+      </button>
+      <button class="btn btn-outline btn-red" onclick="clearAll()" style="max-width:120px">
+        🗑 Reset
+      </button>
+    </div>
+
+    <!-- LOGS -->
+    <div class="panel" style="padding:0">
+      <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
+        <h2 style="margin:0">📋 Logs temps réel</h2>
+        <button class="btn btn-outline" style="width:auto;margin:0;padding:5px 12px;font-size:.75rem"
+                onclick="document.getElementById('log-box').innerHTML=''">Effacer</button>
+      </div>
+      <div id="log-box"></div>
+    </div>
+
+    <!-- PROFILS TABLE -->
+    <div class="panel" id="profiles-panel">
+      <h2>👥 Profils LinkedIn trouvés</h2>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Nom</th>
+              <th>Poste</th>
+              <th>Profil</th>
+            </tr>
+          </thead>
+          <tbody id="profiles-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+let pollInterval = null;
+let sentCount    = 0;
+let prevLogLen   = 0;
+
+// ── Polling status ──────────────────────────────────────────────────────────
+function startPolling() {
+  if (pollInterval) return;
+  pollInterval = setInterval(fetchStatus, 1500);
+}
+function stopPolling() {
+  clearInterval(pollInterval);
+  pollInterval = null;
+}
+
+async function fetchStatus() {
+  try {
+    const r    = await fetch('/api/status');
+    const data = await r.json();
+
+    updateBadge(data);
+    appendLogs(data.logs);
+    updateProfiles(data.profiles);
+    updateStats(data.profiles);
+
+    if (data.emails_file || data.report_file) {
+      document.getElementById('dl-row').style.display = 'flex';
+    }
+
+    const active = data.scraping || data.sending;
+    document.getElementById('btn-scrape').disabled = active;
+
+    if (!active) stopPolling();
+  } catch(e) {}
+}
+
+function updateBadge(data) {
+  const el = document.getElementById('global-badge');
+  if (data.scraping) {
+    el.className = 'badge badge-running';
+    el.innerHTML = '<span class="spin"></span> Scraping...';
+  } else if (data.sending) {
+    el.className = 'badge badge-running';
+    el.innerHTML = '<span class="spin"></span> Envoi...';
+  } else if (data.profiles.length > 0) {
+    el.className = 'badge badge-done';
+    el.textContent = '✓ Terminé';
+  } else {
+    el.className = 'badge badge-idle';
+    el.textContent = 'Inactif';
+  }
+}
+
+function appendLogs(logs) {
+  if (!logs || logs.length === prevLogLen) return;
+  const box  = document.getElementById('log-box');
+  const news = logs.slice(prevLogLen);
+  prevLogLen = logs.length;
+
+  news.forEach(line => {
+    const div = document.createElement('div');
+    div.className = 'log-line ' + classifyLog(line);
+    div.textContent = line;
+    box.appendChild(div);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
+function classifyLog(line) {
+  if (line.includes('✅') || line.includes('✓')) return 'ok';
+  if (line.includes('❌') || line.includes('Erreur')) return 'err';
+  if (line.includes('⚠️') || line.includes('CAPTCHA') || line.includes('⏳')) return 'warn';
+  if (line.includes('🔍') || line.includes('📧') || line.includes('🚀')) return 'info';
+  return '';
+}
+
+function updateProfiles(profiles) {
+  const tbody = document.getElementById('profiles-tbody');
+  const panel = document.getElementById('profiles-panel');
+
+  if (!profiles || profiles.length === 0) {
+    panel.style.display = 'none';
+    document.getElementById('btn-send').disabled = true;
+    return;
+  }
+
+  panel.style.display = 'block';
+  document.getElementById('btn-send').disabled = false;
+
+  // Ne re-render que si changé
+  if (tbody.children.length === profiles.length) return;
+
+  tbody.innerHTML = '';
+  profiles.forEach((p, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${i+1}</td>
+      <td><div class="profile-name">${p.name}</div></td>
+      <td><div class="profile-role">${p.role}</div></td>
+      <td><a href="${p.url}" target="_blank">LinkedIn ↗</a></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function updateStats(profiles) {
+  document.getElementById('stat-profiles').textContent = profiles ? profiles.length : 0;
+  document.getElementById('stat-emails').textContent   = profiles ? profiles.length * 16 : 0; // 16 variants
+}
+
+// ── Actions ─────────────────────────────────────────────────────────────────
+async function startScrape() {
+  const company = document.getElementById('company').value.trim();
+  if (!company) { alert('Nom d\'entreprise requis'); return; }
+
+  prevLogLen = 0;
+  document.getElementById('log-box').innerHTML = '';
+  document.getElementById('btn-scrape').disabled = true;
+  document.getElementById('dl-row').style.display = 'none';
+
+  const r = await fetch('/api/start-scrape', {
+    method  : 'POST',
+    headers : {'Content-Type':'application/json'},
+    body    : JSON.stringify({
+      company : company,
+      city    : document.getElementById('city').value.trim(),
+      country : document.getElementById('country').value.trim(),
+    })
+  });
+  const data = await r.json();
+  if (data.error) { alert(data.error); return; }
+  startPolling();
+}
+
+async function startSend() {
+  const cvPath   = document.getElementById('cv-path').value.trim();
+  const bodyTpl  = document.getElementById('body-tpl').value.trim();
+  const testMode = document.getElementById('test-mode').checked;
+
+  if (!cvPath)  { alert('Chemin du CV requis'); return; }
+  if (!bodyTpl) { alert('Template body requis'); return; }
+
+  document.getElementById('btn-send').disabled = true;
+
+  const r = await fetch('/api/start-send', {
+    method  : 'POST',
+    headers : {'Content-Type':'application/json'},
+    body    : JSON.stringify({
+      cv_path          : cvPath,
+      body_template    : bodyTpl,
+      subject_template : document.getElementById('subject-tpl').value,
+      test_mode        : testMode,
+      test_email       : document.getElementById('test-email').value.trim(),
+      chrome_profile   : document.getElementById('chrome-profile').value.trim(),
+      profile_dir      : document.getElementById('profile-dir').value.trim(),
+    })
+  });
+  const data = await r.json();
+  if (data.error) { alert(data.error); document.getElementById('btn-send').disabled=false; return; }
+  startPolling();
+}
+
+function toggleTestMode() {
+  const on = document.getElementById('test-mode').checked;
+  document.getElementById('test-email-row').style.display = on ? 'block' : 'none';
+}
+
+async function download(type) {
+  window.open(`/api/download/${type}`, '_blank');
+}
+
+async function clearAll() {
+  await fetch('/api/clear');
+  location.reload();
+}
+
+// Init
+fetchStatus();
+</script>
+</body>
+</html>
